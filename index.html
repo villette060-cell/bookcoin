@@ -995,7 +995,7 @@ parseAccounts(row).forEach(item => {
 const g = classify(item);
 switch (g) {
 case '过期组':
-if (item.数值 >= 70) expiredGroup.push(item);
+if (item.数值 >= 60) expiredGroup.push(item);
 break;
 case '挑战组':
 challengeGroup.push(item);
@@ -1669,7 +1669,7 @@ function updateGroupSortTable() {
   const allItems = parseAllAccounts();
 const groups = [[], [], [], [], [], [], []];
 allItems.forEach(item => {
-if (classify(item) === '过期组' && (item.数值 || 0) < 70) return;
+if (classify(item) === '过期组' && (item.数值 || 0) < 60) return;
 let groupIdx;
 const isReserve = item.是否暂停 && (item.书币.includes("预定") || item.书币.includes("预订"));
 if (item.是否暂停 && !isReserve) {
@@ -1895,7 +1895,7 @@ if (dayA !== dayB) return dayA - dayB;
 return (a.数值 || 0) - (b.数值 || 0);
 };
 const challengeItems = allItems.filter(item => classify(item) === '挑战组').sort(sortByUpdateTime);
-const expiringItems = allItems.filter(item => item.是否过期 && (item.数值 || 0) >= 70).sort(sortByUpdateTime);
+const expiringItems = allItems.filter(item => item.是否过期 && (item.数值 || 0) >= 60).sort(sortByUpdateTime);
 const displayItems = [...challengeItems, ...expiringItems];
 const expiringCountEl = document.getElementById("expiringCount");
 const expiringTableEl = document.getElementById("expiringTable");
