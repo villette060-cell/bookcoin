@@ -2,7 +2,7 @@
 <html lang="zh"><head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>书币查询工具v4.1</title>
+<title>书币查询工具v4.1.2</title>
 <style>
 #passwordArea {
 position: fixed;
@@ -958,7 +958,7 @@ if (!text) {
 if (k >= 4) console.log(`账号${k+1}为空，跳过`);
 return;
 }
-const valMatch = text.replace(/,/g, '').match(/\d+(\.\d+)?/);
+const valMatch = text.match(/\d+(\.\d+)?/);
 const val = valMatch ? parseFloat(valMatch[0]) : null;
 if (val === null) {
 if (k >= 4) console.log(`账号${k+1}无法解析数值，文本:`, text);
@@ -1640,7 +1640,7 @@ const submit = (cells[submitColIdx] && cells[submitColIdx].innerText) ? cells[su
 accounts.forEach((text, k) => {
 if (!text || text.trim() === '') return;
 const trimmedText = text.trim();
-const valMatch = trimmedText.replace(/,/g, '').match(/\d+(\.\d+)?/);
+const valMatch = trimmedText.match(/\d+(\.\d+)?/);
 if (!valMatch) return;
 const val = parseFloat(valMatch[0]);
 if (isNaN(val) || val < 0) return;
@@ -1916,4 +1916,3 @@ expiringTableEl.innerHTML = '<p style="color:#999;font-size:13px;margin-top:10px
 }
 </script>
 </body></html>
-
