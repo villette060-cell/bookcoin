@@ -2,7 +2,7 @@
 <html lang="zh"><head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>书币查询工具v4.1.2</title>
+<title>书币查询工具v4.2</title>
 <style>
 #passwordArea {
 position: fixed;
@@ -636,6 +636,11 @@ z-index: 99;
 <option value="0.2">20%</option>
 </select>
 </div>
+<!-- 新增：今日动态码展示（点击可复制） -->
+<div class="fee-select-wrap">
+<span>今日动态码</span>
+<span id="todayDynamicCode" onclick="copyTodayDynamicCode()" title="点击复制" style="height:34px;line-height:34px;padding:0 12px;border:1px solid #0078d7;border-radius:6px;background:#f0f7ff;color:#0078d7;font-weight:bold;letter-spacing:1px;cursor:pointer;user-select:all;">----</span>
+</div>
 </div>
 <div id="captureArea"><div id="queryResultsWrap" style="display:none; flex-direction:column; align-items:center; margin-bottom:12px; font-size:16px; line-height:1.4; gap:4px; width:100%;"></div></div>
 <button id="generateImgBtn" style="display:none;">生成查询结果图</button>
@@ -697,6 +702,97 @@ const STORAGE_KEY = "wenxindushu_pwd_ok";
 const CACHE_KEY = "wenxindushu_table_cache";
 const PLATFORM_FEE_KEY = "wenxindushu_platform_fee";
 const PERSONAL_FEE_KEY = "wenxindushu_personal_fee";
+// 1. 根据日期对象生成固定的 4 位字母+数字动态码（如 #K8M2）
+function getDynamicCodeForDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  const raw = `BOOKCOIN_DYN_${y}-${m}-${d}`;
+
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash = hash >>> 0;
+
+  // 剔除易混淆字符 0/O/1/I
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "#";
+  for (let i = 0; i < 4; i++) {
+    code += chars[hash % chars.length];
+    hash = Math.floor(hash / chars.length) + (i + 7) * 131;
+  }
+  return code;
+}
+
+// 2. 获取今日动态码，以及 7 日内（今日及往前 6 个自然日共 7 天）全部有效动态码集合
+let _cachedDynamicInfo = null; // 缓存：{ dateKey: '2026-12-02', todayCode: '#...', validSet: Set }
+function getValidDynamicCodes() {
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+  // 如果当天已经算过，直接返回缓存，不再重复哈希
+  if (_cachedDynamicInfo && _cachedDynamicInfo.dateKey === dateKey) {
+    return _cachedDynamicInfo;
+  }
+
+  const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayCode = getDynamicCodeForDate(todayZero);
+  const validSet = new Set();
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(todayZero);
+    d.setDate(todayZero.getDate() - i);
+    validSet.add(getDynamicCodeForDate(d));
+  }
+  _cachedDynamicInfo = { dateKey, todayCode, validSet };
+  return _cachedDynamicInfo;
+}
+
+// 3. 隔离 # 后四位并校验是否处于 7 日有效期内
+function parseDynamicTag(rawText) {
+  const { validSet } = getValidDynamicCodes();
+  const tagRegex = /#([A-Za-z0-9]{4})(?![A-Za-z0-9])/g;
+  let matched = false;
+  let match;
+
+  while ((match = tagRegex.exec(rawText)) !== null) {
+    const token = "#" + match[1].toUpperCase();
+    if (validSet.has(token)) {
+      matched = true;
+    }
+  }
+
+  // 整体剥离所有 #XXXX 标记，防止其中数字影响书币金额提取，并保持输出整洁
+  let cleanText = String(rawText).replace(/#[A-Za-z0-9]{4}(?![A-Za-z0-9])/g, "").trim();
+
+  // 若命中 7 日内有效动态码且原文本未写“过期/到期”，自动补全为“过期”
+  if (matched && !/过期|到期/.test(cleanText)) {
+    cleanText += "过期";
+  }
+
+  return { matched, cleanText };
+}
+
+// 4. 页面渲染与一键复制今日动态码
+function renderTodayDynamicCode() {
+  const el = document.getElementById("todayDynamicCode");
+  if (el) {
+    el.innerText = getValidDynamicCodes().todayCode;
+  }
+}
+
+function copyTodayDynamicCode() {
+  renderTodayDynamicCode(); // 确保跨零点时同步刷新显示
+  const code = getValidDynamicCodes().todayCode;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(() => showPopup(`已复制今日动态码：${code}`))
+      .catch(() => showPopup(`今日动态码：${code}`));
+  } else {
+    showPopup(`今日动态码：${code}`);
+  }
+}
 window.upperPool = window.upperPool || [];
 window.lowerPool = window.lowerPool || [];
 window.expiredPool = window.expiredPool || [];
@@ -784,6 +880,7 @@ document.getElementById("main").style.display = "block";
 document.getElementById("statusMsg").innerText = "";
 restoreFeePreferences();
 bindFeeCalcListeners();
+renderTodayDynamicCode(); // 新增：显示今日动态码
 const cached = localStorage.getItem(CACHE_KEY);
 if (cached) {
 const container = document.getElementById("inputData");
@@ -958,33 +1055,36 @@ if (!text) {
 if (k >= 4) console.log(`账号${k+1}为空，跳过`);
 return;
 }
-const valMatch = text.match(/\d+(\.\d+)?/);
+// 先隔离 #后四位 标记，再用干净文本提取书币数值
+const tagInfo = parseDynamicTag(text);
+const valMatch = tagInfo.cleanText.match(/\d+(\.\d+)?/);
 const val = valMatch ? parseFloat(valMatch[0]) : null;
 if (val === null) {
 if (k >= 4) console.log(`账号${k+1}无法解析数值，文本:`, text);
 }
 if (val !== null) {
 const updateTs = parseTimeToTs(updateStr) || parseTimeToTs(submit) || null;
-const isChallengeGroup = /挑战/.test(text) && !/过期|到期/.test(text) && !/暂停接单|预定|预订/.test(text);
+const isExpired = /过期|到期/.test(tagInfo.cleanText) || tagInfo.matched;
+const isChallengeGroup = /挑战/.test(tagInfo.cleanText) && !isExpired && !/暂停接单|预定|预订/.test(tagInfo.cleanText);
 if (!isWithinDays(submit, updateTs, isChallengeGroup ? 30 : 7)) return;
 list.push({
 群昵称: name,
 账号: `账号${k+1}`,
-书币: text,
+书币: tagInfo.cleanText,
 提交时间: formatUpdateTime(submit),
 更新时间: formatUpdateTime(updateStr),
 更新时间_ts: updateTs,
-是否过期: /过期|到期/.test(text),
-是否挑战: /挑战/.test(text),
-是否网文: /网文/.test(text),
-是否暂停: /暂停接单|预定|预订/.test(text),
+是否过期: isExpired,
+是否动态过期: tagInfo.matched,
+是否挑战: /挑战/.test(tagInfo.cleanText),
+是否网文: /网文/.test(tagInfo.cleanText),
+是否暂停: /暂停接单|预定|预订/.test(tagInfo.cleanText),
 数值: val,
 原始时间: submit,
 提交时间原始: submit
 });
 }
-});
-return list;
+});return list;
 }
 let expiredGroup = [],
 challengeGroup = [],
@@ -995,7 +1095,7 @@ parseAccounts(row).forEach(item => {
 const g = classify(item);
 switch (g) {
 case '过期组':
-if (item.数值 >= 60) expiredGroup.push(item);
+if (item.数值 >= 60 || item.是否动态过期) expiredGroup.push(item);
 break;
 case '挑战组':
 challengeGroup.push(item);
@@ -1035,7 +1135,15 @@ seen.add(k);
 result.push(r);
 }
 });
-return result.slice(0, 3);
+// 2. 展示排序阶段：正常组在前、特殊组（过期/挑战）在后，组内均按数值升序
+const ascByValue = (a, b) => {
+if (a.数值 !== b.数值) return a.数值 - b.数值;
+return (b.更新时间_ts || 0) - (a.更新时间_ts || 0);
+};
+const topList = result.slice(0, 3);
+const normals = topList.filter(r => classify(r) === '正常组').sort(ascByValue);
+const specials = topList.filter(r => classify(r) !== '正常组').sort(ascByValue);
+return [...normals, ...specials];
 }
 function buildLowerForDisplay(lowerPoolFull, num) {
 return lowerPoolFull.slice(0, 4);
@@ -1082,6 +1190,10 @@ const lowerChallenge = lowerCandidatesAll.filter(r => classify(r) === '挑战组
 const lowerNormal = lowerCandidatesAll.filter(r => classify(r) !== '挑战组');
 const specialPool = [...lowerChallenge, ...expiredLower];
 specialPool.sort((a, b) => {
+// 查询值 <= 单元格数值时，动态码排在所有过期的最前面
+if (Boolean(a.是否动态过期) !== Boolean(b.是否动态过期)) {
+return a.是否动态过期 ? -1 : 1;
+}
 if (a.数值 !== b.数值) return a.数值 - b.数值;
 return (b.更新时间_ts || 0) - (a.更新时间_ts || 0);
 });
@@ -1129,6 +1241,7 @@ updateBlockHighlight(block);
 return block;
 }
 function search() {
+renderTodayDynamicCode(); // 确保跨零点时同步刷新显示
 const container = document.getElementById("inputData");
 const queryNums = parseQueryNums(document.getElementById("numInput").value);
 if (!container.querySelector('table')) {
@@ -1639,23 +1752,25 @@ cells[6] ? cells[6].innerText.trim() : ''
 const submit = (cells[submitColIdx] && cells[submitColIdx].innerText) ? cells[submitColIdx].innerText.trim() : '';
 accounts.forEach((text, k) => {
 if (!text || text.trim() === '') return;
-const trimmedText = text.trim();
-const valMatch = trimmedText.match(/\d+(\.\d+)?/);
+const tagInfo = parseDynamicTag(text.trim());
+const valMatch = tagInfo.cleanText.match(/\d+(\.\d+)?/);
 if (!valMatch) return;
 const val = parseFloat(valMatch[0]);
 if (isNaN(val) || val < 0) return;
 const updateTs = parseTimeToTs(submit) || null;
-const isChallengeGroup = /挑战/.test(text) && !/过期|到期/.test(text) && !/暂停接单|预定|预订/.test(text);
+const isExpired = /过期|到期/.test(tagInfo.cleanText) || tagInfo.matched;
+const isChallengeGroup = /挑战/.test(tagInfo.cleanText) && !isExpired && !/暂停接单|预定|预订/.test(tagInfo.cleanText);
 if (!isWithinDays(submit, updateTs, isChallengeGroup ? 30 : 7)) return;
 allItems.push({
 群昵称: name,
 账号: `账号${k+1}`,
-书币: text,
+书币: tagInfo.cleanText,
 数值: val,
-是否过期: /过期|到期/.test(text),
-是否挑战: /挑战/.test(text),
-是否网文: /网文/.test(text),
-是否暂停: /暂停接单|预定|预订/.test(text),
+是否过期: isExpired,
+是否动态过期: tagInfo.matched,
+是否挑战: /挑战/.test(tagInfo.cleanText),
+是否网文: /网文/.test(tagInfo.cleanText),
+是否暂停: /暂停接单|预定|预订/.test(tagInfo.cleanText),
 提交时间: submit,
 更新时间: formatUpdateTime(submit),
 更新时间_ts: updateTs
@@ -1669,7 +1784,7 @@ function updateGroupSortTable() {
   const allItems = parseAllAccounts();
 const groups = [[], [], [], [], [], [], []];
 allItems.forEach(item => {
-if (classify(item) === '过期组' && (item.数值 || 0) < 60) return;
+if (classify(item) === '过期组' && (item.数值 || 0) < 60 && !item.是否动态过期) return;
 let groupIdx;
 const isReserve = item.是否暂停 && (item.书币.includes("预定") || item.书币.includes("预订"));
 if (item.是否暂停 && !isReserve) {
@@ -1895,7 +2010,7 @@ if (dayA !== dayB) return dayA - dayB;
 return (a.数值 || 0) - (b.数值 || 0);
 };
 const challengeItems = allItems.filter(item => classify(item) === '挑战组').sort(sortByUpdateTime);
-const expiringItems = allItems.filter(item => item.是否过期 && (item.数值 || 0) >= 60).sort(sortByUpdateTime);
+const expiringItems = allItems.filter(item => item.是否过期 && ((item.数值 || 0) >= 60 || item.是否动态过期)).sort(sortByUpdateTime);
 const displayItems = [...challengeItems, ...expiringItems];
 const expiringCountEl = document.getElementById("expiringCount");
 const expiringTableEl = document.getElementById("expiringTable");
