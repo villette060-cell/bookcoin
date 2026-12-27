@@ -2010,7 +2010,14 @@ if (dayA !== dayB) return dayA - dayB;
 return (a.数值 || 0) - (b.数值 || 0);
 };
 const challengeItems = allItems.filter(item => classify(item) === '挑战组').sort(sortByUpdateTime);
-const expiringItems = allItems.filter(item => item.是否过期 && ((item.数值 || 0) >= 60 || item.是否动态过期)).sort(sortByUpdateTime);
+const expiringItems = allItems
+  .filter(item => item.是否过期 && ((item.数值 || 0) >= 60 || item.是否动态过期))
+  .sort((a, b) => {
+    if (Boolean(a.是否动态过期) !== Boolean(b.是否动态过期)) {
+      return a.是否动态过期 ? -1 : 1;
+    }
+    return sortByUpdateTime(a, b);
+  });
 const displayItems = [...challengeItems, ...expiringItems];
 const expiringCountEl = document.getElementById("expiringCount");
 const expiringTableEl = document.getElementById("expiringTable");
